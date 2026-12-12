@@ -1,0 +1,166 @@
+<%- include('partials/header') %>
+
+<section class="hero" aria-labelledby="hero-heading">
+  <h1 id="hero-heading">From page to screen: Compare books, movies and TV series</h1>
+  <p class="hero-subtitle">
+    Search any story across books, films, and series, compare the original with its screen adaptation, and vote on which version is better.
+  </p>
+
+  <form action="/" method="GET" class="search-form" role="search">
+    <label for="search-input" class="visually-hidden">Search books, movies, or TV series</label>
+    <input
+      id="search-input"
+      type="search"
+      name="q"
+      value="<%= query %>"
+      placeholder="Search books, movies, or TV series (e.g., Harry Potter, Dune, The Witcher)..."
+      autocomplete="off"
+    >
+    <button type="submit" class="btn btn-primary">Search</button>
+  </form>
+
+  <div class="quick-tags" aria-label="Popular searches">
+    <span>Try:</span>
+    <a href="/?q=Harry+Potter" class="tag">Harry Potter</a>
+    <a href="/?q=Dune" class="tag">Dune</a>
+    <a href="/?q=The+Witcher" class="tag">The Witcher</a>
+    <a href="/?q=Pride+and+Prejudice" class="tag">Pride and Prejudice</a>
+  </div>
+</section>
+
+<% if (trendingVotes && trendingVotes.length > 0) { %>
+  <section class="section" aria-labelledby="trending-heading">
+    <h2 id="trending-heading">Most Compared by Community</h2>
+    <div class="trending-list">
+      <% trendingVotes.forEach((item) => { %>
+        <a href="/work/<%= item.work_id %>" class="trending-pill">
+          <span><%= item.book_title %></span>
+          <span class="badge"><%= item.vote_count %> <%= item.vote_count === 1 ? 'vote' : 'votes' %></span>
+        </a>
+      <% }) %>
+    </div>
+  </section>
+<% } %>
+
+<% if (searchError) { %>
+  <div class="alert alert-error" role="alert"><%= searchError %></div>
+<% } %>
+
+<!-- 1. BOOKS CAROUSEL -->
+<section class="section" aria-labelledby="books-heading">
+  <div class="section-header">
+    <h2 id="books-heading">
+      <a href="/catalog/books<%= query ? `?q=${encodeURIComponent(query)}` : '' %>" class="catalog-link">
+        Books 
+      </a>
+    </h2>
+    <div class="carousel-controls">
+      <button type="button" class="btn btn-icon carousel-btn" data-scroll-target="carousel-books" data-dir="-1" aria-label="Scroll books left">←</button>
+      <button type="button" class="btn btn-icon carousel-btn" data-scroll-target="carousel-books" data-dir="1" aria-label="Scroll books right">→</button>
+    </div>
+  </div>
+
+  <% if (books.length === 0) { %>
+    <div class="empty-state"><p>No books found for this query.</p></div>
+  <% } else { %>
+    <div id="carousel-books" class="media-carousel">
+      <% books.forEach((book) => { %>
+        <article class="media-card carousel-card">
+          <a href="/work/<%= book.workId %>" class="card-cover-link">
+            <% if (book.cover) { %>
+              <img src="<%= book.cover %>" alt="Book cover for <%= book.title %>" width="200" height="300" loading="lazy" class="card-cover">
+            <% } else { %>
+              <div class="cover-placeholder"><span><%= book.title %></span></div>
+            <% } %>
+          </a>
+          <div class="card-body">
+            <span class="format-badge badge-book">Book</span>
+            <h3><a href="/work/<%= book.workId %>"><%= book.title %></a></h3>
+            <p class="card-meta"><%= book.author %><%= book.year ? ` • ${book.year}` : '' %></p>
+            <a href="/work/<%= book.workId %>" class="btn btn-outline btn-full">Compare & Vote →</a>
+          </div>
+        </article>
+      <% }) %>
+    </div>
+  <% } %>
+</section>
+
+<!-- 2. MOVIES CAROUSEL -->
+<section class="section" aria-labelledby="movies-heading">
+  <div class="section-header">
+    <h2 id="movies-heading">
+      <a href="/catalog/movies<%= query ? `?q=${encodeURIComponent(query)}` : '' %>" class="catalog-link">
+        Movies
+      </a>
+    </h2>
+    <div class="carousel-controls">
+      <button type="button" class="btn btn-icon carousel-btn" data-scroll-target="carousel-movies" data-dir="-1" aria-label="Scroll movies left">←</button>
+      <button type="button" class="btn btn-icon carousel-btn" data-scroll-target="carousel-movies" data-dir="1" aria-label="Scroll movies right">→</button>
+    </div>
+  </div>
+
+  <% if (movies.length === 0) { %>
+    <div class="empty-state"><p>No movies found for this query.</p></div>
+  <% } else { %>
+    <div id="carousel-movies" class="media-carousel">
+      <% movies.forEach((item) => { %>
+        <article class="media-card carousel-card">
+          <a href="/adaptation/movie/<%= item.id %>" class="card-cover-link">
+            <% if (item.poster) { %>
+              <img src="<%= item.poster %>" alt="Movie poster for <%= item.title %>" width="200" height="300" loading="lazy" class="card-cover">
+            <% } else { %>
+              <div class="cover-placeholder"><span><%= item.title %></span></div>
+            <% } %>
+          </a>
+          <div class="card-body">
+            <span class="format-badge badge-movie">Movie</span>
+            <h3><a href="/adaptation/movie/<%= item.id %>"><%= item.title %></a></h3>
+            <p class="card-meta"><%= item.year || 'N/A' %> • <%= item.genre %></p>
+            <a href="/adaptation/movie/<%= item.id %>" class="btn btn-outline btn-full">View & Vote →</a>
+          </div>
+        </article>
+      <% }) %>
+    </div>
+  <% } %>
+</section>
+
+<!-- 3. TV SERIES CAROUSEL -->
+<section class="section" aria-labelledby="tv-heading">
+  <div class="section-header">
+    <h2 id="tv-heading">
+      <a href="/catalog/tv<%= query ? `?q=${encodeURIComponent(query)}` : '' %>" class="catalog-link">
+        TV Series
+      </a>
+    </h2>
+    <div class="carousel-controls">
+      <button type="button" class="btn btn-icon carousel-btn" data-scroll-target="carousel-tv" data-dir="-1" aria-label="Scroll TV series left">←</button>
+      <button type="button" class="btn btn-icon carousel-btn" data-scroll-target="carousel-tv" data-dir="1" aria-label="Scroll TV series right">→</button>
+    </div>
+  </div>
+
+  <% if (tvShows.length === 0) { %>
+    <div class="empty-state"><p>No TV series found for this query.</p></div>
+  <% } else { %>
+    <div id="carousel-tv" class="media-carousel">
+      <% tvShows.forEach((item) => { %>
+        <article class="media-card carousel-card">
+          <a href="/adaptation/tv/<%= item.id %>" class="card-cover-link">
+            <% if (item.poster) { %>
+              <img src="<%= item.poster %>" alt="TV series poster for <%= item.title %>" width="200" height="300" loading="lazy" class="card-cover">
+            <% } else { %>
+              <div class="cover-placeholder"><span><%= item.title %></span></div>
+            <% } %>
+          </a>
+          <div class="card-body">
+            <span class="format-badge badge-tv">TV Series</span>
+            <h3><a href="/adaptation/tv/<%= item.id %>"><%= item.title %></a></h3>
+            <p class="card-meta"><%= item.year || 'N/A' %> • <%= item.genre %></p>
+            <a href="/adaptation/tv/<%= item.id %>" class="btn btn-outline btn-full">View & Vote →</a>
+          </div>
+        </article>
+      <% }) %>
+    </div>
+  <% } %>
+</section>
+
+<%- include('partials/footer') %>

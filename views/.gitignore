@@ -1,0 +1,8 @@
+node_modules/
+.env
+.DS_Store
+db/*.sqlite
+db/*.sqlite-wal
+db/*.sqlite-shm
+public/uploads/avatars/*
+!public/uploads/avatars/.gitkeep

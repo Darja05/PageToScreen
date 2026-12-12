@@ -1,0 +1,228 @@
+<%- include('partials/header') %>
+
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <a href="/">← Back to Explore</a>
+</nav>
+
+<article class="work-detail">
+  <section class="book-showcase" aria-labelledby="media-title">
+    <div class="book-poster-wrap">
+      <% if (media.poster) { %>
+        <img
+          src="<%= media.poster %>"
+          alt="<%= media.type === 'tv' ? 'TV series' : 'Movie' %> poster for <%= media.title %>"
+          width="260"
+          height="390"
+          class="detail-cover"
+        >
+      <% } else { %>
+        <div class="cover-placeholder detail-placeholder">
+          <span><%= media.title %></span>
+        </div>
+      <% } %>
+    </div>
+
+    <div class="book-info">
+      <span class="format-badge <%= media.type === 'tv' ? 'badge-tv' : 'badge-movie' %>">
+        <%= media.type === 'tv' ? 'TV Series Adaptation' : 'Movie Adaptation' %>
+      </span>
+      <h1 id="media-title"><%= media.title %></h1>
+      <p class="author-line">
+        <%= media.year ? `Released ${media.year}` : '' %>
+        <%= media.director ? ` • Directed by ${media.director}` : '' %>
+        • <%= media.genre %>
+      </p>
+      <p class="book-description"><%= media.summary %></p>
+    </div>
+  </section>
+
+  <!-- Community Verdict Poll -->
+  <section class="panel vote-panel" aria-labelledby="vote-heading">
+    <div class="panel-header">
+      <h2 id="vote-heading">Community decision: Book vs Screen</h2>
+      <span class="muted-text"><%= voteSummary.total %> total <%= voteSummary.total === 1 ? 'vote' : 'votes' %></span>
+    </div>
+
+    <div class="vote-bars">
+      <div class="vote-row">
+        <div class="vote-label">
+          <span>Book is better</span>
+          <span><%= voteSummary.percentages.book %>% (<%= voteSummary.counts.book %>)</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill fill-book" data-width="<%= voteSummary.percentages.book %>"></div>
+        </div>
+      </div>
+
+      <div class="vote-row">
+        <div class="vote-label">
+          <span>Adaptation is better</span>
+          <span><%= voteSummary.percentages.screen %>% (<%= voteSummary.counts.screen %>)</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill fill-screen" data-width="<%= voteSummary.percentages.screen %>"></div>
+        </div>
+      </div>
+
+      <div class="vote-row">
+        <div class="vote-label">
+          <span>Both are good</span>
+          <span><%= voteSummary.percentages.both_good %>% (<%= voteSummary.counts.both_good %>)</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill fill-good" data-width="<%= voteSummary.percentages.both_good %>"></div>
+        </div>
+      </div>
+
+      <div class="vote-row">
+        <div class="vote-label">
+          <span>Disliked both</span>
+          <span><%= voteSummary.percentages.both_bad %>% (<%= voteSummary.counts.both_bad %>)</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill fill-bad" data-width="<%= voteSummary.percentages.both_bad %>"></div>
+        </div>
+      </div>
+    </div>
+
+    <% if (currentUser) { %>
+      <form action="/work/<%= media.workId %>/vote" method="POST" class="vote-buttons">
+        <input type="hidden" name="bookTitle" value="<%= media.title %>">
+        <input type="hidden" name="redirectUrl" value="/adaptation/<%= media.type %>/<%= media.id %>">
+        <button type="submit" name="choice" value="book" class="btn <%= userVote === 'book' ? 'btn-primary' : 'btn-outline' %>">
+          📖 Book is better
+        </button>
+        <button type="submit" name="choice" value="screen" class="btn <%= userVote === 'screen' ? 'btn-primary' : 'btn-outline' %>">
+          🎬 Adaptation is better
+        </button>
+        <button type="submit" name="choice" value="both_good" class="btn <%= userVote === 'both_good' ? 'btn-primary' : 'btn-outline' %>">
+          ⭐ Both are good
+        </button>
+        <button type="submit" name="choice" value="both_bad" class="btn <%= userVote === 'both_bad' ? 'btn-primary' : 'btn-outline' %>">
+          👎 Disliked both
+        </button>
+      </form>
+    <% } else { %>
+      <p class="login-prompt"><a href="/login">Sign in</a> or <a href="/register">create an account</a> to cast your vote.</p>
+    <% } %>
+  </section>
+
+  <!-- Matching Source Books -->
+  <% if (relatedBooks && relatedBooks.length > 0) { %>
+    <section class="section" aria-labelledby="source-books-heading">
+      <h2 id="source-books-heading">Matching Original Books</h2>
+      <div class="card-grid">
+        <% relatedBooks.forEach((book) => { %>
+          <article class="media-card">
+            <a href="/work/<%= book.workId %>">
+              <% if (book.cover) { %>
+                <img src="<%= book.cover %>" alt="Book cover of <%= book.title %>" width="200" height="300" loading="lazy" class="card-cover">
+              <% } else { %>
+                <div class="cover-placeholder"><span><%= book.title %></span></div>
+              <% } %>
+            </a>
+            <div class="card-body">
+              <span class="format-badge badge-book">Book</span>
+              <h3 class="card-title"><a href="/work/<%= book.workId %>"><%= book.title %></a></h3>
+              <p class="card-meta">by <%= book.author %></p>
+              <a href="/work/<%= book.workId %>" class="btn btn-outline btn-sm btn-full">Open Book Page →</a>
+            </div>
+          </article>
+        <% }) %>
+      </div>
+    </section>
+  <% } %>
+    <!-- Save Adaptation Paired with Source Book -->
+  <section class="panel shelf-form-panel" aria-labelledby="shelf-form-heading">
+    <div class="shelf-form-header">
+      <h2 id="shelf-form-heading">Save to my shelf</h2>
+      <% const matchedBook = (relatedBooks && relatedBooks[0]) || null; %>
+      <% if (matchedBook) { %>
+        <div class="pair-banner">
+          <span class="pair-banner-label">Linked pair</span>
+          <span class="pair-banner-text">
+            <strong><%= media.title %></strong> (<%= media.type === 'tv' ? 'TV series' : 'Movie' %>) →
+            <strong><%= matchedBook.title %></strong> by <%= matchedBook.author %>
+          </span>
+        </div>
+      <% } %>
+    </div>
+
+    <% if (currentUser) { %>
+      <form action="/shelf/save" method="POST" class="form-stack">
+        <input type="hidden" name="workId" value="<%= matchedBook ? matchedBook.workId : media.workId %>">
+        <input type="hidden" name="bookTitle" value="<%= matchedBook ? matchedBook.title : media.title %>">
+        <input type="hidden" name="bookAuthor" value="<%= matchedBook ? matchedBook.author : (media.director || 'Original Author') %>">
+        <input type="hidden" name="bookCover" value="<%= matchedBook && matchedBook.cover ? matchedBook.cover : (media.poster || '') %>">
+
+        <input type="hidden" name="screenId" value="<%= media.id %>">
+        <input type="hidden" name="screenTitle" value="<%= media.title %>">
+        <input type="hidden" name="screenType" value="<%= media.type %>">
+        <input type="hidden" name="screenPoster" value="<%= media.poster || '' %>">
+
+        <div class="form-row-2">
+          <div class="sub-panel">
+            <div class="sub-panel-top">
+              <span class="format-badge badge-book">Book</span>
+            </div>
+            <div class="form-group">
+              <label for="bookStatus">Status</label>
+              <select id="bookStatus" name="bookStatus">
+                <option value="planned">Planned to read</option>
+                <option value="reading">Currently reading</option>
+                <option value="completed">Read (completed)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="bookRating">Rating (1–5)</label>
+              <select id="bookRating" name="bookRating">
+                <option value="">Not rated yet</option>
+                <% for (let r = 1; r <= 5; r++) { %>
+                  <option value="<%= r %>"><%= r %> / 5</option>
+                <% } %>
+              </select>
+            </div>
+          </div>
+
+          <div class="sub-panel">
+            <div class="sub-panel-top">
+              <span class="format-badge <%= media.type === 'tv' ? 'badge-tv' : 'badge-movie' %>">
+                <%= media.type === 'tv' ? 'TV series' : 'Movie' %>
+              </span>
+            </div>
+            <div class="form-group">
+              <label for="screenStatus">Status</label>
+              <select id="screenStatus" name="screenStatus">
+                <option value="planned">Planned to watch</option>
+                <option value="watching">Currently watching</option>
+                <option value="completed">Watched (completed)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="screenRating">Rating (1–5)</label>
+              <select id="screenRating" name="screenRating">
+                <option value="">Not rated yet</option>
+                <% for (let r = 1; r <= 5; r++) { %>
+                  <option value="<%= r %>"><%= r %> / 5</option>
+                <% } %>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="notes">Personal comparison notes</label>
+          <textarea id="notes" name="notes" rows="3" maxlength="1000" placeholder="How does this adaptation compare to the book?"></textarea>
+        </div>
+
+        <div class="form-submit-row">
+          <button type="submit" class="btn btn-primary btn-submit-pair">Save pair to my shelf</button>
+        </div>
+      </form>
+    <% } else { %>
+      <p class="login-prompt"><a href="/login">Sign in</a> to save this pair to your shelf.</p>
+    <% } %>
+  </section>
+</article>
+
+<%- include('partials/footer') %>

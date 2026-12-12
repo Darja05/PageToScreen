@@ -1,0 +1,299 @@
+<%- include('partials/header') %>
+
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <a href="/">← Back to Explore</a>
+</nav>
+
+<article class="work-detail">
+  <!-- Book Overview Section -->
+  <section class="book-showcase" aria-labelledby="book-title">
+    <div class="book-poster-wrap">
+      <% if (book.cover) { %>
+        <img
+          src="<%= book.cover %>"
+          alt="Original book cover for <%= book.title %>"
+          width="260"
+          height="390"
+          class="detail-cover"
+        >
+      <% } else { %>
+        <div class="cover-placeholder detail-placeholder">
+          <span><%= book.title %></span>
+        </div>
+      <% } %>
+    </div>
+
+    <div class="book-info">
+      <span class="format-badge badge-book">Book</span>
+      <h1 id="book-title"><%= book.title %></h1>
+      <p class="author-line">By <strong><%= book.author %></strong> <%= book.year ? `• First published ${book.year}` : '' %></p>
+      <p class="book-description"><%= book.description %></p>
+
+      <% if (book.subjects && book.subjects.length > 0) { %>
+        <div class="subject-tags">
+          <% book.subjects.forEach((subj) => { %>
+            <span class="tag-static"><%= subj %></span>
+          <% }) %>
+        </div>
+      <% } %>
+    </div>
+  </section>
+
+  <!-- Community Verdict Poll (4 options) -->
+  <section class="panel vote-panel" aria-labelledby="vote-heading">
+    <div class="panel-header">
+      <h2 id="vote-heading">Community decision: Book vs Screen</h2>
+      <span class="muted-text"><%= voteSummary.total %> total <%= voteSummary.total === 1 ? 'vote' : 'votes' %></span>
+    </div>
+
+    <div class="vote-bars">
+      <div class="vote-row">
+        <div class="vote-label">
+          <span>Book is better</span>
+          <span><%= voteSummary.percentages.book %>% (<%= voteSummary.counts.book %>)</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill fill-book" data-width="<%= voteSummary.percentages.book %>"></div>
+        </div>
+      </div>
+
+      <div class="vote-row">
+        <div class="vote-label">
+          <span>Adaptation is better</span>
+          <span><%= voteSummary.percentages.screen %>% (<%= voteSummary.counts.screen %>)</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill fill-screen" data-width="<%= voteSummary.percentages.screen %>"></div>
+        </div>
+      </div>
+
+      <div class="vote-row">
+        <div class="vote-label">
+          <span>Both are good</span>
+          <span><%= voteSummary.percentages.both_good %>% (<%= voteSummary.counts.both_good %>)</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill fill-good" data-width="<%= voteSummary.percentages.both_good %>"></div>
+        </div>
+      </div>
+
+      <div class="vote-row">
+        <div class="vote-label">
+          <span>Disliked both</span>
+          <span><%= voteSummary.percentages.both_bad %>% (<%= voteSummary.counts.both_bad %>)</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill fill-bad" data-width="<%= voteSummary.percentages.both_bad %>"></div>
+        </div>
+      </div>
+    </div>
+
+<% if (currentUser) { %>
+      <form action="/work/<%= book.workId %>/vote" method="POST" class="vote-buttons">
+        <input type="hidden" name="bookTitle" value="<%= book.title %>">
+        <button
+          type="submit"
+          name="choice"
+          value="book"
+          title="<%= userVote === 'book' ? 'Click again to remove your vote' : 'Vote: Book is better' %>"
+          class="btn <%= userVote === 'book' ? 'btn-primary' : 'btn-outline' %>"
+        >
+          Book is better
+        </button>
+        <button
+          type="submit"
+          name="choice"
+          value="screen"
+          title="<%= userVote === 'screen' ? 'Click again to remove your vote' : 'Vote: Adaptation is better' %>"
+          class="btn <%= userVote === 'screen' ? 'btn-primary' : 'btn-outline' %>"
+        >
+          Adaptation is better
+        </button>
+        <button
+          type="submit"
+          name="choice"
+          value="both_good"
+          title="<%= userVote === 'both_good' ? 'Click again to remove your vote' : 'Vote: Both are good' %>"
+          class="btn <%= userVote === 'both_good' ? 'btn-primary' : 'btn-outline' %>"
+        >
+          Both are good
+        </button>
+        <button
+          type="submit"
+          name="choice"
+          value="both_bad"
+          title="<%= userVote === 'both_bad' ? 'Click again to remove your vote' : 'Vote: Disliked both' %>"
+          class="btn <%= userVote === 'both_bad' ? 'btn-primary' : 'btn-outline' %>"
+        >
+          Disliked both
+        </button>
+      </form>
+      <% if (userVote) { %>
+        <p class="muted-text" style="margin-top: 0.6rem; font-size: 0.85rem;">
+          Click your selected option again to remove your vote.
+        </p>
+      <% } %>
+    <% } else { %>
+      <p class="login-prompt"><a href="/login">Sign in</a> or <a href="/register">create an account</a> to cast your vote.</p>
+    <% } %>
+  </section>
+
+  <!-- Personal Shelf Form (Paired Book + Adaptation) -->
+  <section class="panel shelf-form-panel" aria-labelledby="shelf-form-heading">
+    <div class="shelf-form-header">
+      <h2 id="shelf-form-heading"><%= shelfItem ? 'Update on my shelf' : 'Save to my shelf' %></h2>
+      <p class="subtitle">Track your reading and watching progress together in one comparison pair.</p>
+    </div>
+
+    <% if (currentUser) { %>
+      <form action="/shelf/save" method="POST" class="form-stack">
+        <input type="hidden" name="workId" value="<%= book.workId %>">
+        <input type="hidden" name="bookTitle" value="<%= book.title %>">
+        <input type="hidden" name="bookAuthor" value="<%= book.author %>">
+        <input type="hidden" name="bookCover" value="<%= book.cover || '' %>">
+
+        <% if (adaptations.length > 0) { %>
+          <div class="pair-select-box">
+            <label for="selectedAdaptation">Pair with screen adaptation</label>
+            <select id="selectedAdaptation" name="selectedAdaptation">
+              <% adaptations.forEach((ad) => { %>
+                <% const optVal = `${ad.type}|||${ad.id}|||${ad.title}|||${ad.poster || ''}`; %>
+                <option value="<%= optVal %>" <%= shelfItem && shelfItem.screen_id === ad.id ? 'selected' : '' %>>
+                  <%= ad.title %> (<%= ad.type === 'tv' ? 'TV series' : 'Movie' %><%= ad.year ? `, ${ad.year}` : '' %>)
+                </option>
+              <% }) %>
+            </select>
+          </div>
+        <% } %>
+
+        <div class="form-row-2">
+          <div class="sub-panel">
+            <div class="sub-panel-top">
+              <span class="format-badge badge-book">Book</span>
+            </div>
+            <div class="form-group">
+              <label for="bookStatus">Status</label>
+              <select id="bookStatus" name="bookStatus">
+                <option value="planned" <%= shelfItem && shelfItem.book_status === 'planned' ? 'selected' : '' %>>Planned to read</option>
+                <option value="reading" <%= shelfItem && shelfItem.book_status === 'reading' ? 'selected' : '' %>>Currently reading</option>
+                <option value="completed" <%= shelfItem && shelfItem.book_status === 'completed' ? 'selected' : '' %>>Read (completed)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="bookRating">Rating (1–5)</label>
+              <select id="bookRating" name="bookRating">
+                <option value="">Not rated yet</option>
+                <% for (let r = 1; r <= 5; r++) { %>
+                  <option value="<%= r %>" <%= shelfItem && shelfItem.book_rating === r ? 'selected' : '' %>><%= r %> / 5</option>
+                <% } %>
+              </select>
+            </div>
+          </div>
+
+          <div class="sub-panel">
+            <div class="sub-panel-top">
+              <span class="format-badge badge-movie">Screen adaptation</span>
+            </div>
+            <div class="form-group">
+              <label for="screenStatus">Status</label>
+              <select id="screenStatus" name="screenStatus">
+                <option value="planned" <%= shelfItem && shelfItem.screen_status === 'planned' ? 'selected' : '' %>>Planned to watch</option>
+                <option value="watching" <%= shelfItem && shelfItem.screen_status === 'watching' ? 'selected' : '' %>>Currently watching</option>
+                <option value="completed" <%= shelfItem && shelfItem.screen_status === 'completed' ? 'selected' : '' %>>Watched (completed)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="screenRating">Rating (1–5)</label>
+              <select id="screenRating" name="screenRating">
+                <option value="">Not rated yet</option>
+                <% for (let r = 1; r <= 5; r++) { %>
+                  <option value="<%= r %>" <%= shelfItem && shelfItem.screen_rating === r ? 'selected' : '' %>><%= r %> / 5</option>
+                <% } %>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="notes">Personal comparison notes</label>
+          <textarea id="notes" name="notes" rows="3" maxlength="1000" placeholder="What changed in the adaptation? Which version captured the story better?"><%= shelfItem ? (shelfItem.notes || '') : '' %></textarea>
+        </div>
+
+        <div class="form-submit-row">
+          <button type="submit" class="btn btn-primary btn-submit-pair">
+            <%= shelfItem ? 'Save changes' : 'Save pair to my shelf' %>
+          </button>
+        </div>
+      </form>
+    <% } else { %>
+      <p class="login-prompt"><a href="/login">Sign in</a> to pair this book with its adaptation on your shelf.</p>
+    <% } %>
+  </section>
+</article>
+
+<section id="comments" class="comments-section">
+  <div class="comments-header">
+    <h2>Discussion <span>(<%= comments ? comments.length : 0 %>)</span></h2>
+  </div>
+
+  <% const activeUser = (typeof user !== 'undefined' && user) ? user : (typeof currentUser !== 'undefined' ? currentUser : null); %>
+
+  <% if (currentUser) { %>
+    <form action="/work/<%= book.workId %>/comments" method="POST" class="comment-form">
+      <input type="hidden" name="redirectUrl" value="/work/<%= book.workId %>">
+      <textarea
+        name="content"
+        rows="3"
+        maxlength="1000"
+        placeholder="Share your thoughts on the book vs. adaptation..."
+        required
+      ></textarea>
+      <div class="comment-form-actions">
+        <button type="submit" class="btn btn-primary">Post Comment</button>
+      </div>
+    </form>
+  <% } else { %>
+    <p class="comments-guest-note">
+      <a href="/login">Sign in</a> or <a href="/register">create an account</a> to join the discussion.
+    </p>
+  <% } %>
+
+  <div class="comments-list">
+    <% if (!comments || comments.length === 0) { %>
+      <p class="comments-empty">No comments yet. Be the first to share your opinion!</p>
+    <% } else { %>
+      <% comments.forEach(comment => { %>
+        <article class="comment-card">
+          <div class="comment-meta">
+            <div class="comment-author">
+              <% if (comment.avatar_url) { %>
+                <img src="<%= comment.avatar_url %>" alt="<%= comment.username %>" class="comment-avatar">
+              <% } else { %>
+                <span class="comment-avatar-fallback">
+                  <%= comment.username.charAt(0).toUpperCase() %>
+                </span>
+              <% } %>
+              <strong><%= comment.username %></strong>
+            </div>
+
+            <div class="comment-right">
+              <time class="comment-date">
+                <%= new Date(comment.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) %>
+              </time>
+
+              <% if (activeUser && activeUser.id === comment.user_id) { %>
+                <form action="/comments/<%= comment.id %>/delete" method="POST" class="comment-delete-form">
+                  <button type="submit" class="comment-delete-btn" title="Delete comment">Delete</button>
+                </form>
+              <% } %>
+            </div>
+          </div>
+
+          <p class="comment-body"><%= comment.content %></p>
+        </article>
+      <% }) %>
+    <% } %>
+  </div>
+</section>
+
+<%- include('partials/footer') %>

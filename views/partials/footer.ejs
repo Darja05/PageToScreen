@@ -1,0 +1,19 @@
+</main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>© 2026 PageToScreen — Book & Adaptation Tracker.</p>
+      <nav aria-label="Footer Navigation" class="footer-links">
+        <a href="/sitemap.xml">Sitemap</a>
+        <a href="/robots.txt">Robots.txt</a>
+        <a href="/api/public/stats">Public JSON API</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="/js/main.js" defer></script>
+  <% if (typeof currentUser !== 'undefined' && currentUser) { %>
+    <script src="/js/winter.js"></script>
+  <% } %>
+</body>
+</html>

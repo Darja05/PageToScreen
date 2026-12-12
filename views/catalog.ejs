@@ -1,0 +1,65 @@
+<%- include('partials/header') %>
+
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <a href="/">← Back to Explore</a>
+</nav>
+
+<section class="section" aria-labelledby="catalog-heading">
+  <div class="section-header">
+    <div>
+      <h1 id="catalog-heading"><%= meta.title %></h1>
+      <p class="subtitle"><%= meta.subtitle %></p>
+    </div>
+    <span class="muted-text"><%= items.length %> titles</span>
+  </div>
+
+  <form action="/catalog/<%= category %>" method="GET" class="search-form catalog-search" role="search">
+    <input
+      type="search"
+      name="q"
+      value="<%= query %>"
+      placeholder="Filter <%= meta.title.toLowerCase() %> by title..."
+      autocomplete="off"
+    >
+    <button type="submit" class="btn btn-primary">Search</button>
+    <% if (query) { %>
+      <a href="/catalog/<%= category %>" class="btn btn-outline">Reset</a>
+    <% } %>
+  </form>
+
+  <% if (items.length === 0) { %>
+    <div class="empty-state">
+      <p>No titles found in this catalog for "<%= query %>".</p>
+    </div>
+  <% } else { %>
+    <div class="cards-grid">
+      <% items.forEach((item) => { %>
+        <% const href = category === 'books' ? `/work/${item.workId}` : `/adaptation/${item.type}/${item.id}`; %>
+        <% const img = category === 'books' ? item.cover : item.poster; %>
+        <article class="media-card">
+          <a href="<%= href %>" class="card-cover-link">
+            <% if (img) { %>
+              <img src="<%= img %>" alt="<%= item.title %>" width="200" height="300" loading="lazy" class="card-cover">
+            <% } else { %>
+              <div class="cover-placeholder"><span><%= item.title %></span></div>
+            <% } %>
+          </a>
+          <div class="card-body">
+            <span class="format-badge <%= category === 'books' ? 'badge-book' : category === 'tv' ? 'badge-tv' : 'badge-movie' %>">
+              <%= meta.badge %>
+            </span>
+            <h3><a href="<%= href %>"><%= item.title %></a></h3>
+            <p class="card-meta">
+              <%= category === 'books' ? `${item.author}${item.year ? ` • ${item.year}` : ''}` : `${item.year || 'N/A'} • ${item.genre}` %>
+            </p>
+            <a href="<%= href %>" class="btn btn-outline btn-full">
+              <%= category === 'books' ? 'Compare & Vote →' : 'View & Vote →' %>
+            </a>
+          </div>
+        </article>
+      <% }) %>
+    </div>
+  <% } %>
+</section>
+
+<%- include('partials/footer') %>

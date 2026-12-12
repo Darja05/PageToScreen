@@ -1,0 +1,118 @@
+<%- include('partials/header') %>
+
+<section class="section" aria-labelledby="shelf-heading">
+  <div class="section-header">
+    <div>
+      <h1 id="shelf-heading"><%= currentUser.username %>'s Shelf</h1>
+      <p class="subtitle">Track your book and screen adaptation pairs, individual progress, and ratings.</p>
+    </div>
+  </div>
+
+  <div class="stats-grid" aria-label="Shelf statistics">
+    <div class="stat-card">
+      <span class="stat-value"><%= stats.total %></span>
+      <span class="stat-label">Total Pairs</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-value"><%= stats.planned %></span>
+      <span class="stat-label">Planned</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-value"><%= stats.in_progress %></span>
+      <span class="stat-label">In Progress</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-value"><%= stats.completed %></span>
+      <span class="stat-label">Both Completed</span>
+    </div>
+  </div>
+
+  <nav class="filter-tabs" aria-label="Filter shelf by status">
+    <a href="/my-shelf?status=all" class="filter-tab <%= filterStatus === 'all' ? 'active' : '' %>">All (<%= stats.total %>)</a>
+    <a href="/my-shelf?status=in_progress" class="filter-tab <%= filterStatus === 'in_progress' ? 'active' : '' %>">In Progress (<%= stats.in_progress %>)</a>
+    <a href="/my-shelf?status=completed" class="filter-tab <%= filterStatus === 'completed' ? 'active' : '' %>">Both Completed (<%= stats.completed %>)</a>
+    <a href="/my-shelf?status=planned" class="filter-tab <%= filterStatus === 'planned' ? 'active' : '' %>">Planned (<%= stats.planned %>)</a>
+  </nav>
+
+  <% if (items.length === 0) { %>
+    <div class="empty-state">
+      <p>Your bookshelf is empty. <a href="/">Add comparison pair</a></p>
+    </div>
+  <% } else { %>
+    <div class="shelf-list">
+      <% items.forEach((item) => { %>
+        <article class="shelf-card shelf-card-vertical">
+          <div class="shelf-pair-grid">
+            <!-- Book Side: Cover + Title/Status -->
+            <div class="pair-column pair-with-media">
+              <% if (item.book_cover) { %>
+                <img src="<%= item.book_cover %>" alt="Book cover of <%= item.book_title %>" width="75" height="112" loading="lazy" class="shelf-cover">
+              <% } else { %>
+                <div class="cover-placeholder shelf-placeholder"><span>Book</span></div>
+              <% } %>
+
+              <div class="pair-details">
+                <span class="format-badge badge-book">Book</span>
+                <h2><a href="/work/<%= item.work_id %>"><%= item.book_title %></a></h2>
+                <p class="card-meta">by <%= item.book_author || 'Unknown Author' %></p>
+                <div class="pair-status-row">
+                  <span class="status-pill status-<%= item.book_status === 'reading' ? 'in_progress' : item.book_status %>">
+                    <%= item.book_status === 'completed' ? 'Read' : item.book_status === 'reading' ? 'Reading' : 'Planned' %>
+                  </span>
+                  <span class="rating-pill">Rating: <strong><%= item.book_rating ? `${item.book_rating}/5` : '—' %></strong></span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Screen Adaptation Side: Poster + Title/Status -->
+            <div class="pair-column pair-with-media">
+              <% if (item.screen_title && item.screen_title !== item.book_title || item.screen_type) { %>
+                <% if (item.screen_poster) { %>
+                  <img src="<%= item.screen_poster %>" alt="Poster of <%= item.screen_title %>" width="75" height="112" loading="lazy" class="shelf-cover">
+                <% } else { %>
+                  <div class="cover-placeholder shelf-placeholder"><span>Poster</span></div>
+                <% } %>
+
+                <div class="pair-details">
+                  <span class="format-badge <%= item.screen_type === 'tv' ? 'badge-tv' : 'badge-movie' %>">
+                    <%= item.screen_type === 'tv' ? 'TV Series' : 'Movie' %>
+                  </span>
+                  <h2>
+                    <% if (item.screen_id && item.screen_type) { %>
+                      <a href="/adaptation/<%= item.screen_type %>/<%= item.screen_id %>"><%= item.screen_title %></a>
+                    <% } else { %>
+                      <%= item.screen_title %>
+                    <% } %>
+                  </h2>
+                  <p class="card-meta">Screen Adaptation</p>
+                  <div class="pair-status-row">
+                    <span class="status-pill status-<%= item.screen_status === 'watching' ? 'in_progress' : item.screen_status %>">
+                      <%= item.screen_status === 'completed' ? 'Watched' : item.screen_status === 'watching' ? 'Watching' : 'Planned' %>
+                    </span>
+                    <span class="rating-pill">Rating: <strong><%= item.screen_rating ? `${item.screen_rating}/5` : '—' %></strong></span>
+                  </div>
+                </div>
+              <% } else { %>
+                <span class="muted-text">No screen adaptation paired yet.</span>
+              <% } %>
+            </div>
+          </div>
+
+          <% if (item.notes) { %>
+            <blockquote class="user-note">"<%= item.notes %>"</blockquote>
+          <% } %>
+
+          <div class="shelf-actions shelf-actions-split">
+            <a href="/work/<%= item.work_id %>" class="btn btn-outline btn-sm">Edit Progress & Ratings</a>
+            <form action="/shelf/delete/<%= item.id %>" method="POST" class="inline-form">
+              <button type="submit" class="btn btn-danger btn-sm">Remove</button>
+            </form>
+          </div>
+        </article>
+      <% }) %>
+    </div>
+  <% } %>
+</section>
+
+
+<%- include('partials/footer') %>
