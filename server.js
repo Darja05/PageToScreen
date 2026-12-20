@@ -7,8 +7,9 @@ const { router: authRouter } = require('./routes/auth');
 const portalRouter = require('./routes/portal');
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 
+// Server-side rendering with EJS (SEO)
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
@@ -25,16 +26,17 @@ app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.use(session({
-  secret: 'pagetoscreen_super_secret_key_2026',
+  secret: process.env.SESSION_SECRET || 'pagetoscreen_super_secret_key_2026',
   resave: false,
   saveUninitialized: false,
   cookie: {
-    httpOnly: true,
-    sameSite: 'lax',
-    maxAge: 1000 * 60 * 60 * 24
+    httpOnly: true,              // protects the cookie from XSS theft
+    sameSite: 'lax',             // mitigates CSRF
+    maxAge: 1000 * 60 * 60 * 24  // 24 hours
   }
 }));
 
+// Expose the current user (fresh from DB) and one-time account error to all templates
 app.use((req, res, next) => {
   const sessionUser = req.session.user;
   res.locals.currentUser = sessionUser

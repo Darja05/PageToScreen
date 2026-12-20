@@ -9,7 +9,7 @@ const { requireAuth } = require('./auth');
 
 const router = express.Router();
 
-const BASE_URL = 'http://localhost:3000';
+const BASE_URL = process.env.BASE_URL || 'http://localhost:3000';
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const AVATAR_DIR = path.join(PUBLIC_DIR, 'uploads', 'avatars');
 fs.mkdirSync(AVATAR_DIR, { recursive: true });
@@ -32,6 +32,8 @@ const uploadAvatar = multer({
     else cb(new Error('Only image files are allowed'));
   }
 });
+
+// ---------- Helpers ----------
 
 const sanitizeId = (value) => (value || '').replace(/[^a-zA-Z0-9_]/g, '');
 const backTo = (req, fallback = '/') => req.get('Referer') || fallback;
@@ -90,13 +92,14 @@ function getComments(workId) {
   `).all(workId);
 }
 
+// "movie_wp_123" / "tv_55" -> page URL of the adaptation; anything else is a book
 function workPath(workId) {
   if (workId.startsWith('movie_')) return `/adaptation/movie/${workId.replace('movie_', '')}`;
   if (workId.startsWith('tv_')) return `/adaptation/tv/${workId.replace('tv_', '')}`;
   return `/work/${workId}`;
 }
 
-// Home & catalog 
+// ---------- Home & catalog ----------
 
 router.get('/', async (req, res) => {
   const query = (req.query.q || '').trim();
@@ -175,9 +178,9 @@ router.get('/catalog/:category', async (req, res) => {
   });
 });
 
-// Detail pages 
+// ---------- Detail pages ----------
 
-// Book page
+// Book page: book + movie/TV adaptations + community vote + comments
 router.get('/work/:workId', async (req, res) => {
   const workId = sanitizeId(req.params.workId);
   if (!workId) return render404(res, 'Not Found | PageToScreen');
@@ -261,9 +264,9 @@ router.get('/adaptation/:type/:id', async (req, res) => {
   }
 });
 
-// Votes & comments
+// ---------- Votes & comments ----------
 
-// Cast, change, or remove a vote
+// Cast, change, or remove (click the same option again) a vote
 router.post('/work/:workId/vote', requireAuth, (req, res) => {
   const workId = sanitizeId(req.params.workId);
   const { choice, bookTitle, redirectUrl } = req.body;
@@ -312,7 +315,7 @@ router.post('/comments/:id/delete', requireAuth, (req, res) => {
   res.redirect(`${backTo(req).split('#')[0]}#comments`);
 });
 
-// Shelf
+// ---------- Shelf ----------
 
 const parseRating = (val) => {
   const n = parseInt(val, 10);
@@ -334,7 +337,7 @@ router.post('/shelf/save', requireAuth, (req, res) => {
   let finalScreenType = (screenType || '').slice(0, 20);
   let finalScreenPoster = (screenPoster || '').slice(0, 300);
 
-  // Pairing dropdown value
+  // Pairing dropdown value: "type|||id|||title|||poster"
   if (selectedAdaptation) {
     const parts = selectedAdaptation.split('|||');
     if (parts.length >= 3) {
@@ -424,7 +427,7 @@ router.get('/my-shelf', requireAuth, (req, res) => {
   });
 });
 
-// SEO & public API
+// ---------- SEO & public API ----------
 
 router.get('/sitemap.xml', (req, res) => {
   const works = db
@@ -474,7 +477,7 @@ router.get('/api/public/stats', (req, res) => {
   });
 });
 
-// Account
+// ---------- Account ----------
 
 router.post('/account/avatar', requireAuth, uploadAvatar.single('avatar'), (req, res) => {
   const backUrl = backTo(req, '/my-shelf');
