@@ -47,6 +47,15 @@ db.exec(`
     UNIQUE(user_id, work_id)
   );
 
+  CREATE TABLE IF NOT EXISTS comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    work_id TEXT NOT NULL,
+    user_id INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
   CREATE TABLE IF NOT EXISTS api_cache (
     cache_key TEXT PRIMARY KEY,
     response_json TEXT NOT NULL,
@@ -57,21 +66,15 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_votes_work ON votes(work_id);
   CREATE INDEX IF NOT EXISTS idx_cache_expires ON api_cache(expires_at);
 `);
-try {
-  db.exec('ALTER TABLE users ADD COLUMN avatar_url TEXT');
-} catch (e) {
-  // Column already exists
-}
 
-db.exec(`
-  CREATE TABLE IF NOT EXISTS comments (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    work_id TEXT NOT NULL,
-    user_id INTEGER NOT NULL,
-    content TEXT NOT NULL,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-  );
-`);
+// Migration for databases created before avatars were added
+const hasAvatarColumn = db
+  .prepare('PRAGMA table_info(users)')
+  .all()
+  .some((col) => col.name === 'avatar_url');
+
+if (!hasAvatarColumn) {
+  db.exec('ALTER TABLE users ADD COLUMN avatar_url TEXT');
+}
 
 module.exports = db;

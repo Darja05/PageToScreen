@@ -1,0 +1,57 @@
+<%
+  // params: item (existing shelf item or null), screenBadgeClass, screenBadgeText, notesPlaceholder
+  const ratingOptions = (current) => [1, 2, 3, 4, 5]
+    .map((r) => `<option value="${r}" ${current === r ? 'selected' : ''}>${r} / 5</option>`)
+    .join('');
+  const statusOptions = (options, current) => options
+    .map(([value, label]) => `<option value="${value}" ${current === value ? 'selected' : ''}>${label}</option>`)
+    .join('');
+%>
+<div class="form-row-2">
+  <div class="sub-panel">
+    <div class="sub-panel-top">
+      <span class="format-badge badge-book">Book</span>
+    </div>
+    <div class="form-group">
+      <label for="bookStatus">Status</label>
+      <select id="bookStatus" name="bookStatus">
+        <%- statusOptions([['planned', 'Planned to read'], ['reading', 'Currently reading'], ['completed', 'Read (completed)']], item && item.book_status) %>
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="bookRating">Rating (1–5)</label>
+      <select id="bookRating" name="bookRating">
+        <option value="">Not rated yet</option>
+        <%- ratingOptions(item && item.book_rating) %>
+      </select>
+    </div>
+  </div>
+
+  <div class="sub-panel">
+    <div class="sub-panel-top">
+      <span class="format-badge <%= screenBadgeClass %>"><%= screenBadgeText %></span>
+    </div>
+    <div class="form-group">
+      <label for="screenStatus">Status</label>
+      <select id="screenStatus" name="screenStatus">
+        <%- statusOptions([['planned', 'Planned to watch'], ['watching', 'Currently watching'], ['completed', 'Watched (completed)']], item && item.screen_status) %>
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="screenRating">Rating (1–5)</label>
+      <select id="screenRating" name="screenRating">
+        <option value="">Not rated yet</option>
+        <%- ratingOptions(item && item.screen_rating) %>
+      </select>
+    </div>
+  </div>
+</div>
+
+<div class="form-group">
+  <label for="notes">Personal comparison notes</label>
+  <textarea id="notes" name="notes" rows="3" maxlength="1000" placeholder="<%= notesPlaceholder %>"><%= item ? (item.notes || '') : '' %></textarea>
+</div>
+
+<div class="form-submit-row">
+  <button type="submit" class="btn btn-primary btn-submit-pair"><%= item ? 'Save changes' : 'Save pair to my shelf' %></button>
+</div>

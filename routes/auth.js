@@ -5,58 +5,56 @@ const db = require('../db/database');
 const router = express.Router();
 const SALT_ROUNDS = 12;
 
-// Render registration page
-router.get('/register', (req, res) => {
-  if (req.session.user) return res.redirect('/my-shelf');
-  res.render('register', {
+function renderRegister(res, error = null, status = 200) {
+  res.status(status).render('register', {
     title: 'Create Account | PageToScreen',
     description: 'Register on PageToScreen to track books, screen adaptations, and vote on your favorites.',
     canonicalPath: '/register',
-    error: null
+    error
   });
+}
+
+function renderLogin(res, error = null, status = 200) {
+  res.status(status).render('login', {
+    title: 'Sign In | PageToScreen',
+    description: 'Sign in to your PageToScreen shelf.',
+    canonicalPath: '/login',
+    error
+  });
+}
+
+// Regenerate the session ID on login/register to prevent session fixation
+function startSession(req, res, user) {
+  req.session.regenerate((err) => {
+    if (err) return res.status(500).send('Session initialization failed.');
+    req.session.user = { id: user.id, username: user.username, email: user.email };
+    res.redirect('/my-shelf');
+  });
+}
+
+router.get('/register', (req, res) => {
+  if (req.session.user) return res.redirect('/my-shelf');
+  renderRegister(res);
 });
 
-// Handle registration form submission
 router.post('/register', async (req, res) => {
   const { username, email, password, confirmPassword } = req.body;
 
   if (!username || !email || !password || !confirmPassword) {
-    return res.status(400).render('register', {
-      title: 'Create Account | PageToScreen',
-      description: 'Register on PageToScreen.',
-      canonicalPath: '/register',
-      error: 'All fields are required.'
-    });
+    return renderRegister(res, 'All fields are required.', 400);
   }
 
   const cleanUsername = username.trim();
   const cleanEmail = email.trim().toLowerCase();
 
   if (cleanUsername.length < 3 || cleanUsername.length > 30) {
-    return res.status(400).render('register', {
-      title: 'Create Account | PageToScreen',
-      description: 'Register on PageToScreen.',
-      canonicalPath: '/register',
-      error: 'Username must be between 3 and 30 characters.'
-    });
+    return renderRegister(res, 'Username must be between 3 and 30 characters.', 400);
   }
-
   if (password.length < 8) {
-    return res.status(400).render('register', {
-      title: 'Create Account | PageToScreen',
-      description: 'Register on PageToScreen.',
-      canonicalPath: '/register',
-      error: 'Password must be at least 8 characters long.'
-    });
+    return renderRegister(res, 'Password must be at least 8 characters long.', 400);
   }
-
   if (password !== confirmPassword) {
-    return res.status(400).render('register', {
-      title: 'Create Account | PageToScreen',
-      description: 'Register on PageToScreen.',
-      canonicalPath: '/register',
-      error: 'Passwords do not match.'
-    });
+    return renderRegister(res, 'Passwords do not match.', 400);
   }
 
   try {
@@ -65,12 +63,7 @@ router.post('/register', async (req, res) => {
       .get(cleanEmail, cleanUsername);
 
     if (existing) {
-      return res.status(409).render('register', {
-        title: 'Create Account | PageToScreen',
-        description: 'Register on PageToScreen.',
-        canonicalPath: '/register',
-        error: 'A user with this username or email already exists.'
-      });
+      return renderRegister(res, 'A user with this username or email already exists.', 409);
     }
 
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
@@ -78,48 +71,26 @@ router.post('/register', async (req, res) => {
       .prepare('INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)')
       .run(cleanUsername, cleanEmail, passwordHash);
 
-    // Regenerate session ID on login/register to prevent session fixation
-    req.session.regenerate((err) => {
-      if (err) return res.status(500).send('Session initialization failed.');
-      req.session.user = {
-        id: result.lastInsertRowid,
-        username: cleanUsername,
-        email: cleanEmail
-      };
-      res.redirect('/my-shelf');
+    startSession(req, res, {
+      id: result.lastInsertRowid,
+      username: cleanUsername,
+      email: cleanEmail
     });
   } catch (err) {
-    res.status(500).render('register', {
-      title: 'Create Account | PageToScreen',
-      description: 'Register on PageToScreen.',
-      canonicalPath: '/register',
-      error: 'An unexpected error occurred during registration.'
-    });
+    renderRegister(res, 'An unexpected error occurred during registration.', 500);
   }
 });
 
-// Render login page
 router.get('/login', (req, res) => {
   if (req.session.user) return res.redirect('/my-shelf');
-  res.render('login', {
-    title: 'Sign In | PageToScreen',
-    description: 'Sign in to your PageToScreen shelf.',
-    canonicalPath: '/login',
-    error: null
-  });
+  renderLogin(res);
 });
 
-// Handle login form submission
 router.post('/login', async (req, res) => {
   const { email, password } = req.body;
 
   if (!email || !password) {
-    return res.status(400).render('login', {
-      title: 'Sign In | PageToScreen',
-      description: 'Sign in to your PageToScreen shelf.',
-      canonicalPath: '/login',
-      error: 'Please enter both email and password.'
-    });
+    return renderLogin(res, 'Please enter both email and password.', 400);
   }
 
   try {
@@ -127,46 +98,17 @@ router.post('/login', async (req, res) => {
       .prepare('SELECT id, username, email, password_hash FROM users WHERE email = ?')
       .get(email.trim().toLowerCase());
 
-    if (!user) {
-      return res.status(401).render('login', {
-        title: 'Sign In | PageToScreen',
-        description: 'Sign in to your PageToScreen shelf.',
-        canonicalPath: '/login',
-        error: 'Invalid email or password.'
-      });
-    }
-
-    const isValid = await bcrypt.compare(password, user.password_hash);
+    const isValid = user && (await bcrypt.compare(password, user.password_hash));
     if (!isValid) {
-      return res.status(401).render('login', {
-        title: 'Sign In | PageToScreen',
-        description: 'Sign in to your PageToScreen shelf.',
-        canonicalPath: '/login',
-        error: 'Invalid email or password.'
-      });
+      return renderLogin(res, 'Invalid email or password.', 401);
     }
 
-    // Regenerate session on login (best practice against session fixation)
-    req.session.regenerate((err) => {
-      if (err) return res.status(500).send('Session error.');
-      req.session.user = {
-        id: user.id,
-        username: user.username,
-        email: user.email
-      };
-      res.redirect('/my-shelf');
-    });
+    startSession(req, res, user);
   } catch (err) {
-    res.status(500).render('login', {
-      title: 'Sign In | PageToScreen',
-      description: 'Sign in to your PageToScreen shelf.',
-      canonicalPath: '/login',
-      error: 'An unexpected error occurred during login.'
-    });
+    renderLogin(res, 'An unexpected error occurred during login.', 500);
   }
 });
 
-// Destroy session on logout
 router.post('/logout', (req, res) => {
   req.session.destroy(() => {
     res.clearCookie('connect.sid');
@@ -174,11 +116,8 @@ router.post('/logout', (req, res) => {
   });
 });
 
-// Middleware to protect authenticated routes
 function requireAuth(req, res, next) {
-  if (!req.session.user) {
-    return res.redirect('/login');
-  }
+  if (!req.session.user) return res.redirect('/login');
   next();
 }
 

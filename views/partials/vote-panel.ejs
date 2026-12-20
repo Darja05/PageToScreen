@@ -1,0 +1,54 @@
+<%
+  // params: workId, bookTitle, redirectUrl, emoji (optional)
+  const voteOptions = [
+    { value: 'book',      label: 'Book is better',       bar: 'fill-book',   icon: '📖' },
+    { value: 'screen',    label: 'Adaptation is better', bar: 'fill-screen', icon: '🎬' },
+    { value: 'both_good', label: 'Both are good',        bar: 'fill-good',   icon: '⭐' },
+    { value: 'both_bad',  label: 'Disliked both',        bar: 'fill-bad',    icon: '👎' }
+  ];
+%>
+<section class="panel vote-panel" aria-labelledby="vote-heading">
+  <div class="panel-header">
+    <h2 id="vote-heading">Community decision: Book vs Screen</h2>
+    <span class="muted-text"><%= voteSummary.total %> total <%= voteSummary.total === 1 ? 'vote' : 'votes' %></span>
+  </div>
+
+  <div class="vote-bars">
+    <% voteOptions.forEach((opt) => { %>
+      <div class="vote-row">
+        <div class="vote-label">
+          <span><%= opt.label %></span>
+          <span><%= voteSummary.percentages[opt.value] %>% (<%= voteSummary.counts[opt.value] %>)</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill <%= opt.bar %>" data-width="<%= voteSummary.percentages[opt.value] %>"></div>
+        </div>
+      </div>
+    <% }) %>
+  </div>
+
+  <% if (currentUser) { %>
+    <form action="/work/<%= workId %>/vote" method="POST" class="vote-buttons">
+      <input type="hidden" name="bookTitle" value="<%= bookTitle %>">
+      <input type="hidden" name="redirectUrl" value="<%= redirectUrl %>">
+      <% voteOptions.forEach((opt) => { %>
+        <button
+          type="submit"
+          name="choice"
+          value="<%= opt.value %>"
+          title="<%= userVote === opt.value ? 'Click again to remove your vote' : 'Vote: ' + opt.label %>"
+          class="btn <%= userVote === opt.value ? 'btn-primary' : 'btn-outline' %>"
+        >
+          <%= emoji ? opt.icon + ' ' : '' %><%= opt.label %>
+        </button>
+      <% }) %>
+    </form>
+    <% if (userVote) { %>
+      <p class="muted-text" style="margin-top: 0.6rem; font-size: 0.85rem;">
+        Click your selected option again to remove your vote.
+      </p>
+    <% } %>
+  <% } else { %>
+    <p class="login-prompt"><a href="/login">Sign in</a> or <a href="/register">create an account</a> to cast your vote.</p>
+  <% } %>
+</section>

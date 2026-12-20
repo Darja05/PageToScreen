@@ -1,123 +1,94 @@
 document.addEventListener('DOMContentLoaded', () => {
-  const themeToggle = document.getElementById('themeToggle');
   const root = document.documentElement;
+  const $ = (id) => document.getElementById(id);
 
-  // Apply saved theme or system preference
-  const savedTheme = localStorage.getItem('theme');
-  if (savedTheme) {
-    root.setAttribute('data-theme', savedTheme);
-  } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-    root.setAttribute('data-theme', 'dark');
+  // ---------- Theme ----------
+  const themeStatusText = $('theme-status-text');
+
+  function applyTheme(theme) {
+    root.setAttribute('data-theme', theme);
+    if (themeStatusText) themeStatusText.textContent = theme === 'light' ? 'Light' : 'Dark';
   }
 
+  applyTheme(
+    localStorage.getItem('theme') ||
+      (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+  );
+
+  const themeToggle = $('themeToggle');
   if (themeToggle) {
     themeToggle.addEventListener('click', () => {
-      const current = root.getAttribute('data-theme');
-      const next = current === 'light' ? 'dark' : 'light';
-      root.setAttribute('data-theme', next);
+      const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      applyTheme(next);
       localStorage.setItem('theme', next);
-      updateThemeLabel();
     });
   }
 
-  const themeStatusText = document.getElementById('theme-status-text');
-
-  function updateThemeLabel() {
-    const isLight =
-      document.documentElement.getAttribute('data-theme') === 'light' ||
-      document.body.classList.contains('light-theme');
-
-    if (themeStatusText) {
-      themeStatusText.textContent = isLight ? 'Light' : 'Dark';
-    }
-
-    // Когда тема светлая -> показываем луну (переключить на тёмную)
-    document.querySelectorAll('.icon-moon').forEach((el) => {
-      el.classList.toggle('is-hidden', !isLight);
-    });
-    // Когда тема тёмная -> показываем солнце (переключить на светлую)
-    document.querySelectorAll('.icon-sun').forEach((el) => {
-      el.classList.toggle('is-hidden', isLight);
-    });
-  }
-
-  // Apply vote progress bar widths from data attributes
+  // ---------- Vote progress bars ----------
   document.querySelectorAll('.progress-fill[data-width]').forEach((bar) => {
     bar.style.width = `${bar.dataset.width}%`;
   });
 
-  // Horizontal carousel scroll buttons
+  // ---------- Carousels ----------
   document.querySelectorAll('.carousel-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const targetId = btn.getAttribute('data-scroll-target');
-      const dir = parseInt(btn.getAttribute('data-dir'), 10) || 1;
-      const track = document.getElementById(targetId);
-      if (track) {
-        track.scrollBy({ left: dir * 520, behavior: 'smooth' });
-      }
+      const track = $(btn.dataset.scrollTarget);
+      const dir = parseInt(btn.dataset.dir, 10) || 1;
+      if (track) track.scrollBy({ left: dir * 520, behavior: 'smooth' });
     });
   });
 
-  // Profile Drawer
-  const openDrawerBtn = document.getElementById('profile-menu-btn');
-  const closeDrawerBtn = document.getElementById('close-profile-drawer');
-  const drawer = document.getElementById('profile-drawer');
-  const backdrop = document.getElementById('profile-backdrop');
+  // ---------- Profile drawer ----------
+  const openDrawerBtn = $('profile-menu-btn');
+  const drawer = $('profile-drawer');
+  const backdrop = $('profile-backdrop');
 
-  function openDrawer() {
+  function setDrawer(open) {
     if (!drawer || !backdrop) return;
-    drawer.classList.add('open');
-    backdrop.classList.add('open');
-    if (openDrawerBtn) openDrawerBtn.setAttribute('aria-expanded', 'true');
+    drawer.classList.toggle('open', open);
+    backdrop.classList.toggle('open', open);
+    if (openDrawerBtn) openDrawerBtn.setAttribute('aria-expanded', String(open));
   }
 
-  function closeDrawer() {
-    if (!drawer || !backdrop) return;
-    drawer.classList.remove('open');
-    backdrop.classList.remove('open');
-    if (openDrawerBtn) openDrawerBtn.setAttribute('aria-expanded', 'false');
+  if (openDrawerBtn) openDrawerBtn.addEventListener('click', () => setDrawer(true));
+  if ($('close-profile-drawer')) $('close-profile-drawer').addEventListener('click', () => setDrawer(false));
+  if (backdrop) backdrop.addEventListener('click', () => setDrawer(false));
+
+  // ---------- Two-step delete account modal ----------
+  const deleteModal = $('delete-account-modal');
+  const stepConfirm = $('delete-step-confirm');
+  const stepPassword = $('delete-step-password');
+  const passwordInput = $('confirm-delete-password');
+
+  function showDeleteStep(step) {
+    if (stepConfirm) stepConfirm.classList.toggle('is-hidden', step !== 'confirm');
+    if (stepPassword) stepPassword.classList.toggle('is-hidden', step !== 'password');
   }
-
-  if (openDrawerBtn) openDrawerBtn.addEventListener('click', openDrawer);
-  if (closeDrawerBtn) closeDrawerBtn.addEventListener('click', closeDrawer);
-  if (backdrop) backdrop.addEventListener('click', closeDrawer);
-
-  // Two-step Delete Account Modal
-  const openDeleteModalBtn = document.getElementById('open-delete-modal');
-  const deleteModal = document.getElementById('delete-account-modal');
-  const deleteStepConfirm = document.getElementById('delete-step-confirm');
-  const deleteStepPassword = document.getElementById('delete-step-password');
-  const deleteStepNo = document.getElementById('delete-step-no');
-  const deleteStepYes = document.getElementById('delete-step-yes');
-  const deleteStepCancel = document.getElementById('delete-step-cancel');
-  const deletePasswordInput = document.getElementById('confirm-delete-password');
 
   function closeDeleteModal() {
     if (!deleteModal) return;
     deleteModal.classList.remove('open');
-    if (deleteStepConfirm) deleteStepConfirm.classList.remove('is-hidden');
-    if (deleteStepPassword) deleteStepPassword.classList.add('is-hidden');
-    if (deletePasswordInput) deletePasswordInput.value = '';
+    showDeleteStep('confirm');
+    if (passwordInput) passwordInput.value = '';
   }
 
-  if (openDeleteModalBtn && deleteModal) {
-    openDeleteModalBtn.addEventListener('click', () => {
-      if (deleteStepConfirm) deleteStepConfirm.classList.remove('is-hidden');
-      if (deleteStepPassword) deleteStepPassword.classList.add('is-hidden');
+  if ($('open-delete-modal') && deleteModal) {
+    $('open-delete-modal').addEventListener('click', () => {
+      showDeleteStep('confirm');
       deleteModal.classList.add('open');
     });
   }
 
-  if (deleteStepYes) {
-    deleteStepYes.addEventListener('click', () => {
-      if (deleteStepConfirm) deleteStepConfirm.classList.add('is-hidden');
-      if (deleteStepPassword) deleteStepPassword.classList.remove('is-hidden');
-      if (deletePasswordInput) deletePasswordInput.focus();
+  if ($('delete-step-yes')) {
+    $('delete-step-yes').addEventListener('click', () => {
+      showDeleteStep('password');
+      if (passwordInput) passwordInput.focus();
     });
   }
 
-  if (deleteStepNo) deleteStepNo.addEventListener('click', closeDeleteModal);
-  if (deleteStepCancel) deleteStepCancel.addEventListener('click', closeDeleteModal);
+  ['delete-step-no', 'delete-step-cancel'].forEach((id) => {
+    if ($(id)) $(id).addEventListener('click', closeDeleteModal);
+  });
 
   if (deleteModal) {
     deleteModal.addEventListener('click', (e) => {
@@ -126,12 +97,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      if (deleteModal && deleteModal.classList.contains('open')) {
-        closeDeleteModal();
-      } else {
-        closeDrawer();
-      }
-    }
+    if (e.key !== 'Escape') return;
+    if (deleteModal && deleteModal.classList.contains('open')) closeDeleteModal();
+    else setDrawer(false);
   });
 });

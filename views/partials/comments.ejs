@@ -1,0 +1,63 @@
+<%# params: workId, redirectUrl, placeholder %>
+<section id="comments" class="comments-section">
+  <div class="comments-header">
+    <h2>Discussion <span>(<%= comments.length %>)</span></h2>
+  </div>
+
+  <% if (currentUser) { %>
+    <form action="/work/<%= workId %>/comments" method="POST" class="comment-form">
+      <input type="hidden" name="redirectUrl" value="<%= redirectUrl %>">
+      <textarea
+        name="content"
+        rows="3"
+        maxlength="1000"
+        placeholder="<%= placeholder %>"
+        required
+      ></textarea>
+      <div class="comment-form-actions">
+        <button type="submit" class="btn btn-primary">Post Comment</button>
+      </div>
+    </form>
+  <% } else { %>
+    <p class="comments-guest-note">
+      <a href="/login">Sign in</a> or <a href="/register">create an account</a> to join the discussion.
+    </p>
+  <% } %>
+
+  <div class="comments-list">
+    <% if (comments.length === 0) { %>
+      <p class="comments-empty">No comments yet. Be the first to share your opinion!</p>
+    <% } else { %>
+      <% comments.forEach((comment) => { %>
+        <article class="comment-card">
+          <div class="comment-meta">
+            <div class="comment-author">
+              <% if (comment.avatar_url) { %>
+                <img src="<%= comment.avatar_url %>" alt="<%= comment.username %>" class="comment-avatar">
+              <% } else { %>
+                <span class="comment-avatar-fallback">
+                  <%= comment.username.charAt(0).toUpperCase() %>
+                </span>
+              <% } %>
+              <strong><%= comment.username %></strong>
+            </div>
+
+            <div class="comment-right">
+              <time class="comment-date">
+                <%= new Date(comment.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) %>
+              </time>
+
+              <% if (currentUser && currentUser.id === comment.user_id) { %>
+                <form action="/comments/<%= comment.id %>/delete" method="POST" class="comment-delete-form">
+                  <button type="submit" class="comment-delete-btn" title="Delete comment">Delete</button>
+                </form>
+              <% } %>
+            </div>
+          </div>
+
+          <p class="comment-body"><%= comment.content %></p>
+        </article>
+      <% }) %>
+    <% } %>
+  </div>
+</section>

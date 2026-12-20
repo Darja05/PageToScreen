@@ -2,6 +2,7 @@ const axios = require('axios');
 const db = require('../db/database');
 
 const CACHE_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
+const BOOK_FIELDS = 'key,title,author_name,first_publish_year,cover_i,subject';
 
 async function fetchWithCache(cacheKey, url, params = {}) {
   const now = Date.now();
@@ -50,7 +51,64 @@ function isTitleRelevant(bookTitle, adaptationTitle) {
   return keywords.some((word) => target.includes(word));
 }
 
-// Helper: fetch official movie poster via IMDb public suggestion CDN (no API key, global access)
+const stripHtml = (html) => html.replace(/<[^>]*>/g, '');
+
+// Remove duplicates by id and keep only items that have a poster
+function uniqueWithPoster(items, limit) {
+  const seen = new Set();
+  return items
+    .filter((item) => {
+      if (!item || !item.poster || seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    })
+    .slice(0, limit);
+}
+
+// Mappers
+
+function mapBookDoc(doc, coverSize = 'M') {
+  return {
+    workId: doc.key.replace('/works/', ''),
+    title: doc.title,
+    author: doc.author_name ? doc.author_name[0] : 'Unknown Author',
+    year: doc.first_publish_year || null,
+    cover: doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-${coverSize}.jpg` : null,
+    subjects: (doc.subject || []).slice(0, 3)
+  };
+}
+
+function mapTvShow(show, fallbackSummary) {
+  return {
+    id: String(show.id),
+    type: 'tv',
+    title: show.name,
+    year: show.premiered ? show.premiered.slice(0, 4) : null,
+    poster: show.image ? (show.image.original || show.image.medium) : null,
+    genre: show.genres && show.genres.length > 0 ? show.genres.join(', ') : 'TV Series',
+    summary: show.summary ? stripHtml(show.summary) : fallbackSummary
+  };
+}
+
+async function mapWikiMovie(page, id) {
+  const title = page.title.replace(/\s*\([^)]*film[^)]*\)/i, '');
+  const yearMatch = (page.extract || '').match(/\b(19\d{2}|20[0-2]\d)\b/);
+
+  return {
+    id,
+    type: 'movie',
+    title,
+    year: yearMatch ? yearMatch[1] : null,
+    poster: page.thumbnail ? page.thumbnail.source : await resolveMoviePoster(title),
+    genre: 'Feature Film',
+    director: null,
+    summary: page.extract || 'No description available.'
+  };
+}
+
+// Posters
+
+// Fallback poster: IMDb public suggestion CDN, then TVMaze
 async function resolveMoviePoster(movieTitle) {
   const clean = movieTitle.replace(/\s*\([^)]*\)/g, '').trim();
   if (!clean) return null;
@@ -62,10 +120,9 @@ async function resolveMoviePoster(movieTitle) {
       `https://v3.sg.media-imdb.com/suggestion/x/${slug}.json`
     );
 
-    const items = data.d || [];
-    const hit = items.find((item) => item.i && item.i.imageUrl);
+    const hit = (data.d || []).find((item) => item.i && item.i.imageUrl);
     if (hit) {
-      // Resize Amazon poster URL to crisp 500px width
+      // Resize Amazon poster
       return hit.i.imageUrl.replace(/\._V1_.*\.jpg$/, '._V1_UX500_.jpg');
     }
   } catch (_) {}
@@ -84,49 +141,39 @@ async function resolveMoviePoster(movieTitle) {
   return null;
 }
 
-// 1. Search books via Open Library API
+// Search
+
+// Books via Open Library
 async function searchBooks(query) {
   const cleanQuery = cleanMediaQuery(query);
   if (!cleanQuery) return [];
 
-  const fields = 'key,title,author_name,first_publish_year,cover_i,subject';
-
   try {
-    // Поиск по title работает в разы быстрее для популярных франшиз вроде Harry Potter
     let data = await fetchWithCache(
       `ol_title:${cleanQuery.toLowerCase()}`,
       'https://openlibrary.org/search.json',
-      { title: cleanQuery, limit: 8, fields }
+      { title: cleanQuery, limit: 8, fields: BOOK_FIELDS }
     );
 
-    // Если по точному названию пусто (например, искали по автору), пробуем общий поиск q
+    // Nothing by title -> general search
     if (!data.docs || data.docs.length === 0) {
       data = await fetchWithCache(
         `ol_search:${cleanQuery.toLowerCase()}`,
         'https://openlibrary.org/search.json',
-        { q: cleanQuery, limit: 8, fields }
+        { q: cleanQuery, limit: 8, fields: BOOK_FIELDS }
       );
     }
 
     return (data.docs || [])
       .filter((doc) => doc.key && doc.title)
-      .map((doc) => ({
-        workId: doc.key.replace('/works/', ''),
-        title: doc.title,
-        author: doc.author_name ? doc.author_name[0] : 'Unknown Author',
-        year: doc.first_publish_year || null,
-        cover: doc.cover_i
-          ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`
-          : null,
-        subjects: (doc.subject || []).slice(0, 3)
-      }));
+      .map((doc) => mapBookDoc(doc));
   } catch (err) {
     console.error('Open Library error:', err.message);
     return [];
   }
 }
 
-// 2. Search movies via Wikipedia MediaWiki API + IMDb CDN poster resolver
+// Movies via Wikipedia MediaWiki API (+ IMDb poster fallback)
 async function searchMoviesByTitle(title, limit = 4) {
   const cleanTitle = cleanMediaQuery(title);
   if (!cleanTitle) return [];
@@ -152,44 +199,23 @@ async function searchMoviesByTitle(title, limit = 4) {
       }
     );
 
-    const pages = Object.values((data.query && data.query.pages) || {});
-    const filteredPages = pages
+    const excludedWords = ['soundtrack', 'video game', 'list of', 'magical objects', 'characters in', 'universe of'];
+    const pages = Object.values((data.query && data.query.pages) || {})
       .filter((p) => {
         if (!p.title || !p.extract) return false;
         const lowerTitle = p.title.toLowerCase();
-        const lowerExtract = p.extract.toLowerCase();
-        const excludedPrefixes = ['soundtrack', 'video game', 'list of', 'magical objects', 'characters in', 'universe of'];
-        if (excludedPrefixes.some((word) => lowerTitle.includes(word))) {
-          return false;
-        }
-        // Check that the article actually describes a film (e.g. "is a 2004 ... film" or "directed by")
-        const isFilmArticle = /\bis a \d{4}\b.*film/i.test(p.extract) || lowerExtract.includes('directed by');
+        if (excludedWords.some((word) => lowerTitle.includes(word))) return false;
+
+        const isFilmArticle =
+          /\bis a \d{4}\b.*film/i.test(p.extract) || p.extract.toLowerCase().includes('directed by');
         return isFilmArticle && isTitleRelevant(cleanTitle, p.title);
       })
       .sort((a, b) => (a.index || 0) - (b.index || 0))
       .slice(0, limit);
 
-    const movies = await Promise.all(
-      filteredPages.map(async (p) => {
-        const cleanMovieTitle = p.title.replace(/\s*\([^)]*film[^)]*\)/i, '');
-        const yearMatch = p.extract.match(/\b(19\d{2}|20[0-2]\d)\b/);
-        const poster = p.thumbnail
-          ? p.thumbnail.source
-          : await resolveMoviePoster(cleanMovieTitle);
+    const movies = await Promise.all(pages.map((p) => mapWikiMovie(p, `wp_${p.pageid}`)));
 
-        return {
-          id: `wp_${p.pageid}`,
-          type: 'movie',
-          title: cleanMovieTitle,
-          year: yearMatch ? yearMatch[1] : null,
-          poster,
-          genre: 'Feature Film',
-          director: null,
-          summary: p.extract
-        };
-      })
-    );
-
+    // Don't keep an empty result in the cache
     if (movies.length === 0) {
       db.prepare('DELETE FROM api_cache WHERE cache_key = ?').run(cacheKey);
     }
@@ -201,7 +227,7 @@ async function searchMoviesByTitle(title, limit = 4) {
   }
 }
 
-// 3. Search TV series via TVMaze API
+// TV series via TVMaze
 async function searchTvByTitle(title, limit = 4) {
   const cleanTitle = cleanMediaQuery(title);
   if (!cleanTitle) return [];
@@ -217,27 +243,14 @@ async function searchTvByTitle(title, limit = 4) {
       .map((entry) => entry.show)
       .filter((show) => show && show.id && show.name && isTitleRelevant(cleanTitle, show.name))
       .slice(0, limit)
-      .map((show) => {
-        const cleanSummary = show.summary
-          ? show.summary.replace(/<[^>]*>/g, '')
-          : 'TV series adaptation.';
-        return {
-          id: String(show.id),
-          type: 'tv',
-          title: show.name,
-          year: show.premiered ? show.premiered.slice(0, 4) : null,
-          poster: show.image ? (show.image.original || show.image.medium) : null,
-          genre: (show.genres && show.genres.length > 0) ? show.genres.join(', ') : 'TV Series',
-          summary: cleanSummary
-        };
-      });
+      .map((show) => mapTvShow(show, 'TV series adaptation.'));
   } catch (err) {
     console.error('TVMaze error:', err.message);
     return [];
   }
 }
 
-// Combined screen search (movies + TV)
+// Movies + TV together
 async function searchScreenMedia(query) {
   const cleanQuery = cleanMediaQuery(query);
   if (!cleanQuery) return [];
@@ -248,7 +261,9 @@ async function searchScreenMedia(query) {
   return [...movies, ...tvShows];
 }
 
-// 4. Get full book details + matching movie & TV adaptations
+// Detail pages
+
+// Book details + matching movie & TV adaptations
 async function getWorkWithAdaptations(workId) {
   const safeId = workId.replace(/[^a-zA-Z0-9]/g, '');
   const workData = await fetchWithCache(
@@ -287,45 +302,33 @@ async function getWorkWithAdaptations(workId) {
     subjects: (workData.subjects || []).slice(0, 5)
   };
 
-  let adaptations = await searchScreenMedia(title);
-
-  if (adaptations.length === 0) {
-    const mainTitle = title.split(/[:\-]/)[0].trim();
-    if (mainTitle.length >= 3 && mainTitle !== title) {
-      adaptations = await searchScreenMedia(mainTitle);
-    }
-  }
-
-  if (adaptations.length === 0) {
-    const shortTitle = title.split(/\s+/).slice(0, 2).join(' ').trim();
-    if (shortTitle.length >= 3 && shortTitle !== title) {
-      adaptations = await searchScreenMedia(shortTitle);
-    }
+  const candidates = [
+    title,
+    title.split(/[:\-]/)[0].trim(),
+    title.split(/\s+/).slice(0, 2).join(' ').trim()
+  ];
+  let adaptations = [];
+  for (let i = 0; i < candidates.length; i++) {
+    const candidate = candidates[i];
+    if (i > 0 && (candidate.length < 3 || candidate === title)) continue;
+    adaptations = await searchScreenMedia(candidate);
+    if (adaptations.length > 0) break;
   }
 
   return { book, adaptations };
 }
 
-// 5. Get single movie or TV series details + matching source books
+// Movie / TV details + matching source books
 async function getAdaptationDetails(type, id) {
   const safeId = id.replace(/[^a-zA-Z0-9_]/g, '');
-  let media = null;
+  let media;
 
   if (type === 'tv') {
     const show = await fetchWithCache(
       `tvmaze_show:${safeId}`,
       `https://api.tvmaze.com/shows/${safeId}`
     );
-    media = {
-      workId: `tv_${safeId}`,
-      id: safeId,
-      type: 'tv',
-      title: show.name,
-      year: show.premiered ? show.premiered.slice(0, 4) : null,
-      poster: show.image ? (show.image.original || show.image.medium) : null,
-      genre: (show.genres && show.genres.length > 0) ? show.genres.join(', ') : 'TV Series',
-      summary: show.summary ? show.summary.replace(/<[^>]*>/g, '') : 'No description available.'
-    };
+    media = { workId: `tv_${safeId}`, ...mapTvShow(show, 'No description available.'), id: safeId };
   } else if (type === 'movie') {
     const pageId = safeId.replace('wp_', '');
     const data = await fetchWithCache(
@@ -346,23 +349,7 @@ async function getAdaptationDetails(type, id) {
     const page = data.query && data.query.pages && data.query.pages[pageId];
     if (!page || page.missing !== undefined) throw new Error('Movie not found');
 
-    const cleanMovieTitle = page.title.replace(/\s*\([^)]*film[^)]*\)/i, '');
-    const poster = page.thumbnail
-      ? page.thumbnail.source
-      : await resolveMoviePoster(cleanMovieTitle);
-    const yearMatch = (page.extract || '').match(/\b(19\d{2}|20[0-2]\d)\b/);
-
-    media = {
-      workId: `movie_${safeId}`,
-      id: safeId,
-      type: 'movie',
-      title: cleanMovieTitle,
-      year: yearMatch ? yearMatch[1] : null,
-      poster,
-      genre: 'Feature Film',
-      director: null,
-      summary: page.extract || 'No description available.'
-    };
+    media = { workId: `movie_${safeId}`, ...(await mapWikiMovie(page, safeId)) };
   } else {
     throw new Error('Unsupported media type');
   }
@@ -371,7 +358,9 @@ async function getAdaptationDetails(type, id) {
   return { media, relatedBooks };
 }
 
-// Fetch adapted books dynamically from Open Library's official "film_adaptations" subject
+// Catalog
+
+// Popular adapted books via Open Library's "film adaptations" subject
 async function getAdaptedBooksPool(limit = 16) {
   const data = await fetchWithCache(
     `ol_adapted_pool:${limit}`,
@@ -380,59 +369,37 @@ async function getAdaptedBooksPool(limit = 16) {
       q: 'subject:"film adaptations"',
       sort: 'editions',
       limit,
-      fields: 'key,title,author_name,first_publish_year,cover_i,subject'
+      fields: BOOK_FIELDS
     }
   );
 
   return (data.docs || [])
     .filter((doc) => doc.key && doc.title && doc.cover_i)
-    .map((doc) => ({
-      workId: doc.key.replace('/works/', ''),
-      title: doc.title,
-      author: doc.author_name ? doc.author_name[0] : 'Unknown Author',
-      year: doc.first_publish_year || null,
-      cover: `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`,
-      subjects: (doc.subject || []).slice(0, 3)
-    }));
+    .map((doc) => mapBookDoc(doc));
 }
 
-// Dynamic catalog search by category
+async function getScreenCatalogFromAdaptedBooks(searchFn) {
+  const adaptedBooks = await getAdaptedBooksPool(10);
+  const lists = await Promise.all(adaptedBooks.slice(0, 8).map((b) => searchFn(b.title, 2)));
+  return uniqueWithPoster(lists.flat(), 16);
+}
+
 async function getCatalogByCategory(category, customQuery = '') {
   const queryTerm = customQuery.trim();
 
   if (category === 'books') {
-    if (!queryTerm) return await getAdaptedBooksPool(24);
-    return await searchBooks(queryTerm);
+    return queryTerm ? searchBooks(queryTerm) : getAdaptedBooksPool(24);
   }
-
   if (category === 'movies') {
-    if (queryTerm) return await searchMoviesByTitle(queryTerm, 16);
-    const adaptedBooks = await getAdaptedBooksPool(10);
-    const movieLists = await Promise.all(
-      adaptedBooks.slice(0, 8).map((b) => searchMoviesByTitle(b.title, 2))
-    );
-    const seen = new Set();
-    return movieLists.flat().filter((m) => {
-      if (!m || !m.poster || seen.has(m.id)) return false;
-      seen.add(m.id);
-      return true;
-    }).slice(0, 16);
+    return queryTerm
+      ? searchMoviesByTitle(queryTerm, 16)
+      : getScreenCatalogFromAdaptedBooks(searchMoviesByTitle);
   }
-
   if (category === 'tv') {
-    if (queryTerm) return await searchTvByTitle(queryTerm, 16);
-    const adaptedBooks = await getAdaptedBooksPool(10);
-    const tvLists = await Promise.all(
-      adaptedBooks.slice(0, 8).map((b) => searchTvByTitle(b.title, 2))
-    );
-    const seen = new Set();
-    return tvLists.flat().filter((t) => {
-      if (!t || !t.poster || seen.has(t.id)) return false;
-      seen.add(t.id);
-      return true;
-    }).slice(0, 16);
+    return queryTerm
+      ? searchTvByTitle(queryTerm, 16)
+      : getScreenCatalogFromAdaptedBooks(searchTvByTitle);
   }
-
   return [];
 }
 
@@ -440,8 +407,6 @@ module.exports = {
   searchBooks,
   searchMoviesByTitle,
   searchTvByTitle,
-  searchScreenMedia,
-  getAdaptedBooksPool,
   getCatalogByCategory,
   getWorkWithAdaptations,
   getAdaptationDetails

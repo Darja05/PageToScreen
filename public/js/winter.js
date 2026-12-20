@@ -13,7 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
     if (saved) prefs = { ...defaultPrefs, ...saved };
-  } catch (e) {}
+  } catch (_) {}
 
   function savePrefs() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
@@ -71,10 +71,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const hat = prefs.hatColor;
     const scarf = prefs.scarfColor;
     const whiteOutline = 'stroke="#cbd5e1" stroke-width="1.8"';
+    const svgOpen = `<svg viewBox="0 0 120 140" width="${CHAR_W}" height="${CHAR_H}" aria-hidden="true" style="display: block; filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.22));">`;
 
     if (prefs.character === 'santa') {
       return `
-        <svg viewBox="0 0 120 140" width="${CHAR_W}" height="${CHAR_H}" aria-hidden="true" style="display: block; filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.22));">
+        ${svgOpen}
           <!-- Rounded Boots -->
           <ellipse cx="44" cy="131" rx="13" ry="6.5" fill="#14161a"/>
           <ellipse cx="76" cy="131" rx="13" ry="6.5" fill="#14161a"/>
@@ -111,7 +112,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Chubby Black Penguin SVG
     return `
-      <svg viewBox="0 0 120 140" width="${CHAR_W}" height="${CHAR_H}" aria-hidden="true" style="display: block; filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.22));">
+      ${svgOpen}
         <ellipse cx="44" cy="131" rx="13" ry="6.5" fill="#f59e0b"/>
         <ellipse cx="76" cy="131" rx="13" ry="6.5" fill="#f59e0b"/>
         <ellipse cx="60" cy="92" rx="38" ry="41" fill="#14161a" stroke="#2f3540" stroke-width="2"/>
@@ -154,12 +155,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let physAnimId = null;
 
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  const getBounds = () => ({
+    maxX: window.innerWidth - CHAR_W - 10,
+    floorY: window.innerHeight - CHAR_H + FLOOR_OFFSET
+  });
+
   window.addEventListener('resize', () => {
     resizeCanvas();
-    const maxX = window.innerWidth - CHAR_W - 10;
-    const maxY = window.innerHeight - CHAR_H + FLOOR_OFFSET;
-    phys.x = Math.max(10, Math.min(maxX, phys.x));
-    phys.y = Math.max(10, Math.min(maxY, phys.y));
+    const { maxX, floorY } = getBounds();
+    phys.x = clamp(phys.x, 10, maxX);
+    phys.y = clamp(phys.y, 10, floorY);
   });
 
   function syncFlakesCount() {
@@ -183,9 +189,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!prefs.enabled) return;
     ctx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
 
-    const isLight =
-      document.documentElement.getAttribute('data-theme') === 'light' ||
-      document.body.classList.contains('light-theme');
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
 
     ctx.fillStyle = isLight ? 'rgba(148, 163, 184, 0.72)' : 'rgba(255, 255, 255, 0.8)';
 
@@ -217,8 +221,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!prefs.enabled) return;
 
     const radius = CHAR_W * 0.5;
-    const maxX = window.innerWidth - CHAR_W - 10;
-    const floorY = window.innerHeight - CHAR_H + FLOOR_OFFSET;
+    const { maxX, floorY } = getBounds();
 
     if (!phys.dragging) {
       phys.vy += 0.55;
@@ -325,15 +328,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const dx = point.clientX - phys.lastMouseX;
     const dy = point.clientY - phys.lastMouseY;
 
-    const maxX = window.innerWidth - CHAR_W - 10;
-    const maxY = window.innerHeight - CHAR_H + FLOOR_OFFSET;
+    const { maxX, floorY } = getBounds();
 
-    phys.x = Math.max(10, Math.min(maxX, phys.x + dx));
-    phys.y = Math.max(10, Math.min(maxY, phys.y + dy));
+    phys.x = clamp(phys.x + dx, 10, maxX);
+    phys.y = clamp(phys.y + dy, 10, floorY);
 
-    phys.vx = Math.max(-24, Math.min(24, (dx / dt) * 14));
-    phys.vy = Math.max(-24, Math.min(24, (dy / dt) * 14));
-    phys.vr = Math.max(-14, Math.min(14, phys.vx * 0.85));
+    phys.vx = clamp((dx / dt) * 14, -24, 24);
+    phys.vy = clamp((dy / dt) * 14, -24, 24);
+    phys.vr = clamp(phys.vx * 0.85, -14, 14);
 
     phys.rotation = normalizeAngle(phys.rotation) * 0.85;
 
@@ -395,18 +397,14 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.addEventListener('input', (e) => {
-    if (e.target && e.target.id === 'wc-hat-color') {
-      prefs.hatColor = e.target.value;
+    const { id, value } = e.target || {};
+
+    if (id === 'wc-hat-color' || id === 'wc-scarf-color') {
+      prefs[id === 'wc-hat-color' ? 'hatColor' : 'scarfColor'] = value;
       savePrefs();
       renderCompanion();
-    }
-    if (e.target && e.target.id === 'wc-scarf-color') {
-      prefs.scarfColor = e.target.value;
-      savePrefs();
-      renderCompanion();
-    }
-    if (e.target && e.target.id === 'wc-snow-density') {
-      prefs.snowDensity = Number(e.target.value);
+    } else if (id === 'wc-snow-density') {
+      prefs.snowDensity = Number(value);
       if (snowValueLabel) snowValueLabel.textContent = prefs.snowDensity;
       savePrefs();
       syncFlakesCount();
@@ -416,23 +414,18 @@ document.addEventListener('DOMContentLoaded', () => {
   function applyWinterState() {
     syncDrawerUI();
 
+    snowCanvas.style.display = prefs.enabled ? 'block' : 'none';
+    garland.style.display = prefs.enabled ? 'flex' : 'none';
+    companion.style.display = prefs.enabled ? 'block' : 'none';
+    cancelAnimationFrame(snowAnimId);
+    cancelAnimationFrame(physAnimId);
+
     if (prefs.enabled) {
-      snowCanvas.style.display = 'block';
-      garland.style.display = 'flex';
-      companion.style.display = 'block';
       syncFlakesCount();
       renderCompanion();
       resizeCanvas();
-      cancelAnimationFrame(snowAnimId);
-      cancelAnimationFrame(physAnimId);
       renderSnow();
       updatePhysics();
-    } else {
-      snowCanvas.style.display = 'none';
-      garland.style.display = 'none';
-      companion.style.display = 'none';
-      cancelAnimationFrame(snowAnimId);
-      cancelAnimationFrame(physAnimId);
     }
   }
 

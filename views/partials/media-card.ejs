@@ -1,0 +1,33 @@
+<%
+  // params: item, kind ('books' | 'movies' | 'tv'), carousel (optional),
+  //         compact (optional, smaller card used on the adaptation page),
+  //         meta / cta (optional overrides)
+  const isBook = kind === 'books';
+  const kinds = {
+    books:  { badge: 'Book',      badgeClass: 'badge-book',  alt: 'Book cover for' },
+    movies: { badge: 'Movie',     badgeClass: 'badge-movie', alt: 'Movie poster for' },
+    tv:     { badge: 'TV Series', badgeClass: 'badge-tv',    alt: 'TV series poster for' }
+  }[kind];
+  const href = isBook ? `/work/${item.workId}` : `/adaptation/${item.type}/${item.id}`;
+  const img = isBook ? item.cover : item.poster;
+  const cardMeta = typeof meta !== 'undefined' ? meta
+    : isBook ? `${item.author}${item.year ? ` • ${item.year}` : ''}`
+    : `${item.year || 'N/A'} • ${item.genre}`;
+  const cardCta = typeof cta !== 'undefined' ? cta : (isBook ? 'Compare & Vote →' : 'View & Vote →');
+  const isCompact = typeof compact !== 'undefined' && compact;
+%>
+<article class="media-card<%= typeof carousel !== 'undefined' && carousel ? ' carousel-card' : '' %>">
+  <a href="<%= href %>"<%- isCompact ? '' : ' class="card-cover-link"' %>>
+    <% if (img) { %>
+      <img src="<%= img %>" alt="<%= kinds.alt %> <%= item.title %>" width="200" height="300" loading="lazy" class="card-cover">
+    <% } else { %>
+      <div class="cover-placeholder"><span><%= item.title %></span></div>
+    <% } %>
+  </a>
+  <div class="card-body">
+    <span class="format-badge <%= kinds.badgeClass %>"><%= kinds.badge %></span>
+    <h3<%- isCompact ? ' class="card-title"' : '' %>><a href="<%= href %>"><%= item.title %></a></h3>
+    <p class="card-meta"><%= cardMeta %></p>
+    <a href="<%= href %>" class="btn btn-outline<%= isCompact ? ' btn-sm' : '' %> btn-full"><%= cardCta %></a>
+  </div>
+</article>
